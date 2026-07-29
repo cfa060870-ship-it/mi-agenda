@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agenda de clientes</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root{
+    --paper:#F6F2E9;
+    --paper-2:#EFE9DA;
+    --ink:#2A2E2B;
+    --ink-soft:#5B6058;
+    --line:#D9D2BF;
+    --teal:#2F6F62;
+    --teal-dark:#1E4A41;
+    --teal-pale:#E1EEE9;
+    --amber:#B5792F;
+    --amber-pale:#F3E4CC;
+    --white:#FFFDF8;
+    --danger:#A3402F;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+  }
+  .app{max-width:760px;margin:0 auto;padding:20px 16px 60px;}
+  .brand{
+    display:flex;align-items:baseline;justify-content:space-between;
+    margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--line);
+  }
+  .brand h1{
+    font-family:Georgia,"Times New Roman",serif;
+    font-size:26px;font-weight:normal;margin:0;color:var(--teal-dark);letter-spacing:0.2px;
+  }
+  .brand .fecha-hoy{font-size:13px;color:var(--ink-soft);text-transform:capitalize;}
+
+  .tabs{display:flex;gap:6px;margin-bottom:20px;}
+  .tab{
+    flex:1;text-align:center;padding:10px 8px;border:1px solid var(--line);
+    border-radius:10px 10px 0 0;background:var(--paper-2);color:var(--ink-soft);
+    cursor:pointer;font-size:14px;border-bottom:none;position:relative;top:1px;
+  }
+  .tab.active{background:var(--white);color:var(--teal-dark);font-weight:600;border-bottom:1px solid var(--white);}
+  .panel{background:var(--white);border:1px solid var(--line);border-radius:0 10px 10px 10px;padding:20px;}
+
+  h2.section-title{font-family:Georgia,serif;font-weight:normal;font-size:19px;margin:0 0 4px;color:var(--teal-dark);}
+  .sub{color:var(--ink-soft);font-size:13px;margin:0 0 16px;}
+
+  /* Día */
+  .dia-nav{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:18px;}
+  .dia-nav button{
+    border:1px solid var(--line);background:var(--paper-2);border-radius:8px;
+    width:34px;height:34px;cursor:pointer;font-size:15px;color:var(--teal-dark);
+  }
+  .dia-nav .fecha-actual{font-family:Georgia,serif;font-size:17px;text-align:center;min-width:220px;text-transform:capitalize;}
+  .dia-nav input[type=date]{border:1px solid var(--line);border-radius:8px;padding:6px;font-size:13px;background:var(--paper-2);color:var(--ink);}
+
+  .visita-card{
+    border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px;
+    background:var(--paper-2);position:relative;
+  }
+  .visita-hora{
+    display:inline-block;background:var(--teal);color:var(--white);font-size:12px;
+    padding:3px 9px;border-radius:20px;margin-bottom:8px;font-weight:600;
+  }
+  .visita-nombre{font-size:16px;font-weight:600;margin:0 0 2px;}
+  .visita-negocio{font-size:13px;color:var(--ink-soft);margin:0 0 6px;}
+  .visita-dir{font-size:13px;color:var(--ink-soft);margin:0 0 10px;display:flex;gap:6px;}
+  .visita-acciones{display:flex;gap:8px;flex-wrap:wrap;}
+  .btn-wa{
+    display:inline-flex;align-items:center;gap:6px;background:#25D366;color:#fff;
+    border:none;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;
+  }
+  .btn-ghost{
+    border:1px solid var(--line);background:var(--white);color:var(--ink-soft);
+    border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;
+  }
+  .btn-ghost.borrar{color:var(--danger);}
+  .vacio{text-align:center;color:var(--ink-soft);padding:30px 10px;font-size:14px;}
+
+  /* Mes */
+  .mes-nav{display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:16px;}
+  .mes-nav .mes-actual{font-family:Georgia,serif;font-size:18px;text-transform:capitalize;min-width:190px;text-align:center;}
+  .calendario{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;}
+  .cal-dow{text-align:center;font-size:11px;color:var(--ink-soft);padding-bottom:6px;text-transform:uppercase;letter-spacing:0.5px;}
+  .cal-dia{
+    aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:var(--paper-2);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    cursor:pointer;font-size:13px;color:var(--ink);position:relative;gap:3px;
+  }
+  .cal-dia.vacia{visibility:hidden;cursor:default;}
+  .cal-dia.hoy{border-color:var(--teal);border-width:2px;}
+  .cal-dia:hover{background:var(--teal-pale);}
+  .cal-dia .num{font-weight:600;}
+  .cal-dia .punto{width:6px;height:6px;border-radius:50%;background:var(--amber);}
+
+  /* Clientes */
+  .form-cliente{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px;}
+  .form-cliente .full{grid-column:1/-1;}
+  .form-cliente label{font-size:12px;color:var(--ink-soft);display:block;margin-bottom:4px;}
+  .form-cliente input,.form-cliente select{
+    width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;
+    font-size:14px;background:var(--paper);color:var(--ink);
+  }
+  .btn-primario{
+    background:var(--teal);color:#fff;border:none;border-radius:8px;padding:10px 18px;
+    font-size:14px;font-weight:600;cursor:pointer;
+  }
+  .btn-primario:hover{background:var(--teal-dark);}
+
+  .clientes-toolbar{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap;}
+  .btn-secundario{
+    border:1px solid var(--teal);background:var(--teal-pale);color:var(--teal-dark);
+    border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer;
+  }
+
+  .cliente-card{
+    border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:10px;
+    background:var(--paper-2);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
+  }
+  .cliente-info p{margin:0;}
+  .cliente-info .nombre{font-weight:600;font-size:15px;}
+  .cliente-info .negocio{font-size:13px;color:var(--ink-soft);}
+  .cliente-info .otros{font-size:12px;color:var(--ink-soft);margin-top:3px;}
+  .cliente-acciones{display:flex;gap:6px;flex-shrink:0;}
+
+  .modal-fondo{
+    display:none;position:fixed;inset:0;background:rgba(30,25,15,0.35);
+    align-items:center;justify-content:center;z-index:50;padding:16px;
+  }
+  .modal-fondo.abierto{display:flex;}
+  .modal{background:var(--white);border-radius:12px;padding:22px;max-width:420px;width:100%;}
+  .modal h3{font-family:Georgia,serif;margin:0 0 14px;font-weight:normal;color:var(--teal-dark);}
+  .modal-campos{display:flex;flex-direction:column;gap:10px;margin-bottom:18px;}
+  .modal-campos label{font-size:12px;color:var(--ink-soft);}
+  .modal-campos input,.modal-campos select,.modal-campos textarea{
+    width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;
+    background:var(--paper);color:var(--ink);font-family:inherit;
+  }
+  .modal-acciones{display:flex;justify-content:flex-end;gap:8px;}
+
+  .fab{
+    position:sticky;bottom:16px;width:100%;display:flex;justify-content:center;margin-top:16px;
+  }
+  .fab button{
+    background:var(--teal);color:#fff;border:none;border-radius:24px;padding:12px 22px;
+    font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.15);
+  }
+  .estado{font-size:12px;color:var(--ink-soft);text-align:center;margin-top:14px;}
+  input[type=file]{display:none;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="brand">
+    <h1>Agenda de clientes</h1>
+    <span class="fecha-hoy" id="fechaHoy"></span>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="dia">Día</div>
+    <div class="tab" data-tab="mes">Mes</div>
+    <div class="tab" data-tab="clientes">Clientes</div>
+  </div>
+
+  <!-- DIA -->
+  <div class="panel" id="panel-dia">
+    <div class="dia-nav">
+      <button id="diaPrev">‹</button>
+      <div class="fecha-actual" id="diaFechaTexto">-</div>
+      <button id="diaNext">›</button>
+      <input type="date" id="diaSelector">
+    </div>
+    <div id="listaVisitasDia"></div>
+    <div class="fab"><button id="btnNuevaVisita">+ Agendar visita</button></div>
+  </div>
+
+  <!-- MES -->
+  <div class="panel" id="panel-mes" style="display:none;">
+    <div class="mes-nav">
+      <button id="mesPrev" class="btn-ghost">‹</button>
+      <div class="mes-actual" id="mesTexto">-</div>
+      <button id="mesNext" class="btn-ghost">›</button>
+    </div>
+    <div class="calendario" id="calendario"></div>
+  </div>
+
+  <!-- CLIENTES -->
+  <div class="panel" id="panel-clientes" style="display:none;">
+    <h2 class="section-title">Nuevo cliente</h2>
+    <p class="sub">Da de alta a un cliente para poder agendarle visitas.</p>
+    <div class="form-cliente">
+      <div>
+        <label>Nombre</label>
+        <input type="text" id="cNombre" placeholder="Nombre del cliente">
+      </div>
+      <div>
+        <label>Nombre del negocio</label>
+        <input type="text" id="cNegocio" placeholder="Negocio (opcional)">
+      </div>
+      <div>
+        <label>Celular / WhatsApp</label>
+        <input type="tel" id="cTelefono" placeholder="10 dígitos">
+      </div>
+      <div>
+        <label>Dirección</label>
+        <input type="text" id="cDireccion" placeholder="Calle, número, colonia">
+      </div>
+      <div>
+        <label>¿Dado de alta en Wella?</label>
+        <select id="cWella">
+          <option value="No">No</option>
+          <option value="Si">Sí</option>
+        </select>
+      </div>
+      <div class="full">
+        <label>Comentarios / seguimiento</label>
+        <input type="text" id="cComentarios" placeholder="Notas para dar seguimiento a este cliente">
+      </div>
+      <div class="full">
+        <button class="btn-primario" id="btnGuardarCliente">Guardar cliente</button>
+      </div>
+    </div>
+
+    <h2 class="section-title">Mis clientes</h2>
+    <div class="clientes-toolbar">
+      <button class="btn-secundario" id="btnExportar">Exportar a Excel</button>
+      <button class="btn-secundario" id="btnImportar">Importar desde Excel</button>
+      <input type="file" id="inputImportar" accept=".xlsx,.xls">
+    </div>
+    <div id="listaClientes"></div>
+  </div>
+
+  <div class="estado" id="estadoGuardado"></div>
+  <div class="estado" id="estadoConexion"></div>
+</div>
+
+<!-- MODAL: agendar/editar visita -->
+<div class="modal-fondo" id="modalVisita">
+  <div class="modal">
+    <h3 id="tituloModalVisita">Agendar visita</h3>
+    <div class="modal-campos">
+      <div>
+        <label>Cliente</label>
+        <select id="vCliente"></select>
+      </div>
+      <div>
+        <label>Fecha</label>
+        <input type="date" id="vFecha">
+      </div>
+      <div>
+        <label>Hora</label>
+        <input type="time" id="vHora">
+      </div>
+      <div>
+        <label>Notas (opcional)</label>
+        <textarea id="vNotas" rows="2" placeholder="Motivo de la visita, detalles..."></textarea>
+      </div>
+    </div>
+    <div class="modal-acciones">
+      <button class="btn-ghost" id="cancelarVisita">Cancelar</button>
+      <button class="btn-primario" id="guardarVisita">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: editar cliente -->
+<div class="modal-fondo" id="modalEditarCliente">
+  <div class="modal">
+    <h3>Editar cliente</h3>
+    <div class="modal-campos">
+      <div>
+        <label>Nombre</label>
+        <input type="text" id="eNombre">
+      </div>
+      <div>
+        <label>Nombre del negocio</label>
+        <input type="text" id="eNegocio">
+      </div>
+      <div>
+        <label>Celular / WhatsApp</label>
+        <input type="tel" id="eTelefono">
+      </div>
+      <div>
+        <label>Dirección</label>
+        <input type="text" id="eDireccion">
+      </div>
+      <div>
+        <label>¿Dado de alta en Wella?</label>
+        <select id="eWella">
+          <option value="No">No</option>
+          <option value="Si">Sí</option>
+        </select>
+      </div>
+      <div>
+        <label>Comentarios / seguimiento</label>
+        <input type="text" id="eComentarios">
+      </div>
+    </div>
+    <div class="modal-acciones">
+      <button class="btn-ghost" id="cancelarEditar">Cancelar</button>
+      <button class="btn-primario" id="guardarEditar">Guardar cambios</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let clientes = [];
+let visitas = [];
+let fechaDia = new Date();
+let mesActual = new Date();
+let clienteEnEdicion = null;
+let visitaEnEdicion = null;
+
+const DIAS_SEMANA = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+
+function fmtFecha(d){
+  const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+function parseFecha(s){
+  const [y,m,d]=s.split('-').map(Number);
+  return new Date(y,m-1,d);
+}
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+
+function marcarEstado(msg){
+  const el=document.getElementById('estadoGuardado');
+  el.textContent=msg;
+  setTimeout(()=>{ if(el.textContent===msg) el.textContent=''; }, 2200);
+}
+
+/* ---------- ALMACENAMIENTO ---------- */
+/* ============================================================
+   CONFIGURACIÓN DE FIREBASE (nube)
+   1. Ve a https://console.firebase.google.com
+   2. Crea un proyecto (puedes usar tu cuenta de Google normal)
+   3. Activa "Firestore Database" en modo de prueba
+   4. En "Configuración del proyecto" > "Tus apps" crea una app web
+   5. Copia los valores que te da Firebase y pégalos abajo, entre comillas
+   Si dejas estos valores tal cual (sin configurar), la app seguirá
+   funcionando pero guardará solo en este navegador, como antes.
+   ============================================================ */
+const firebaseConfig = {
+  apiKey: "AIzaSyB9QBWLFaYRSgFQDnHbijSi0D9EvAekeZE",
+  authDomain: "agenda-clientes-fc060.firebaseapp.com",
+  projectId: "agenda-clientes-fc060",
+  storageBucket: "agenda-clientes-fc060.firebasestorage.app",
+  messagingSenderId: "497326512795",
+  appId: "1:497326512795:web:7e010bc77a6c883824043e"
+};
+
+const usaAlmacenClaude = (typeof window.storage !== 'undefined');
+let firebaseListo = false;
+let db = null;
+
+if(!usaAlmacenClaude && firebaseConfig.apiKey && firebaseConfig.apiKey.indexOf('PEGA_AQUI')===-1){
+  try{
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+    firebaseListo = true;
+  }catch(e){
+    firebaseListo = false;
+  }
+}
+
+async function firestoreObtener(clave){
+  const snap = await db.collection('agenda').doc('datos').get();
+  if(!snap.exists) return null;
+  const d = snap.data();
+  return d[clave] !== undefined ? d[clave] : null;
+}
+async function firestoreGuardar(clave, valor){
+  await db.collection('agenda').doc('datos').set({ [clave]: valor }, { merge:true });
+}
+
+async function almacenObtener(clave){
+  if(usaAlmacenClaude){
+    try{ const r = await window.storage.get(clave); return r ? r.value : null; }
+    catch(e){ return null; }
+  }
+  if(firebaseListo){
+    try{ return await firestoreObtener(clave); }
+    catch(e){ /* si falla la nube, seguimos con la copia local */ }
+  }
+  try{ return localStorage.getItem(clave); }catch(e){ return null; }
+}
+async function almacenGuardar(clave, valor){
+  if(usaAlmacenClaude){
+    try{ const r = await window.storage.set(clave, valor); return !!r; }
+    catch(e){ return false; }
+  }
+  if(firebaseListo){
+    try{
+      await firestoreGuardar(clave, valor);
+      try{ localStorage.setItem(clave, valor); }catch(e){}
+      return true;
+    }catch(e){
+      marcarEstado('Sin conexión a la nube, guardado solo local');
+    }
+  }
+  try{ localStorage.setItem(clave, valor); return true; }catch(e){ return false; }
+}
+
+async function cargarDatos(){
+  const c = await almacenObtener('clientes');
+  clientes = c ? JSON.parse(c) : [];
+  const v = await almacenObtener('visitas');
+  visitas = v ? JSON.parse(v) : [];
+}
+async function guardarClientes(){
+  const ok = await almacenGuardar('clientes', JSON.stringify(clientes));
+  marcarEstado(ok ? 'Guardado' : 'No se pudo guardar');
+}
+async function guardarVisitasFn(){
+  const ok = await almacenGuardar('visitas', JSON.stringify(visitas));
+  marcarEstado(ok ? 'Guardado' : 'No se pudo guardar');
+}
+
+function linkWhatsApp(telefono, nombre){
+  let digitos = (telefono||'').replace(/\D/g,'');
+  if(digitos.length===10) digitos = '52'+digitos;
+  const texto = encodeURIComponent(`Hola ${nombre?nombre.split(' ')[0]:''}, te escribo sobre tu visita agendada.`);
+  return `https://wa.me/${digitos}?text=${texto}`;
+}
+
+/* ---------- TABS ---------- */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    ['dia','mes','clientes'].forEach(p=>{
+      document.getElementById('panel-'+p).style.display = (p===tab.dataset.tab)?'block':'none';
+    });
+    if(tab.dataset.tab==='mes') renderMes();
+    if(tab.dataset.tab==='clientes') renderClientes();
+  });
+});
+
+/* ---------- VISTA DIA ---------- */
+function renderDia(){
+  document.getElementById('diaSelector').value = fmtFecha(fechaDia);
+  const dow = DIAS_SEMANA[fechaDia.getDay()];
+  document.getElementById('diaFechaTexto').textContent = `${dow}, ${fechaDia.getDate()} de ${MESES[fechaDia.getMonth()]} de ${fechaDia.getFullYear()}`;
+
+  const fechaStr = fmtFecha(fechaDia);
+  const delDia = visitas.filter(v=>v.fecha===fechaStr).sort((a,b)=>a.hora.localeCompare(b.hora));
+  const cont = document.getElementById('listaVisitasDia');
+  cont.innerHTML='';
+
+  if(delDia.length===0){
+    cont.innerHTML = `<div class="vacio">No hay visitas agendadas este día.</div>`;
+    return;
+  }
+
+  delDia.forEach(v=>{
+    const cliente = clientes.find(c=>c.id===v.clienteId);
+    const div = document.createElement('div');
+    div.className='visita-card';
+    div.innerHTML = `
+      <span class="visita-hora">${v.hora}</span>
+      <p class="visita-nombre">${cliente?cliente.nombre:'(cliente eliminado)'}</p>
+      <p class="visita-negocio">${cliente&&cliente.negocio?cliente.negocio:''}</p>
+      <p class="visita-dir">${cliente&&cliente.direccion?cliente.direccion:''}</p>
+      ${v.notas?`<p class="visita-dir">${v.notas}</p>`:''}
+      <div class="visita-acciones">
+        ${cliente&&cliente.telefono?`<a class="btn-wa" href="${linkWhatsApp(cliente.telefono,cliente.nombre)}" target="_blank" rel="noopener">Abrir WhatsApp</a>`:''}
+        <button class="btn-ghost editar" data-id="${v.id}">Editar</button>
+        <button class="btn-ghost borrar" data-id="${v.id}">Eliminar</button>
+      </div>
+    `;
+    div.querySelector('.editar').addEventListener('click', ()=> abrirModalVisita(v.id));
+    div.querySelector('.borrar').addEventListener('click', async ()=>{
+      visitas = visitas.filter(x=>x.id!==v.id);
+      await guardarVisitasFn();
+      renderDia();
+    });
+    cont.appendChild(div);
+  });
+}
+
+document.getElementById('diaPrev').addEventListener('click', ()=>{ fechaDia.setDate(fechaDia.getDate()-1); renderDia(); });
+document.getElementById('diaNext').addEventListener('click', ()=>{ fechaDia.setDate(fechaDia.getDate()+1); renderDia(); });
+document.getElementById('diaSelector').addEventListener('change', (e)=>{ fechaDia = parseFecha(e.target.value); renderDia(); });
+
+/* ---------- VISTA MES ---------- */
+function renderMes(){
+  const y = mesActual.getFullYear(), m = mesActual.getMonth();
+  document.getElementById('mesTexto').textContent = `${MESES[m]} ${y}`;
+
+  const cal = document.getElementById('calendario');
+  cal.innerHTML='';
+  ['dom','lun','mar','mié','jue','vie','sáb'].forEach(d=>{
+    const el = document.createElement('div');
+    el.className='cal-dow'; el.textContent=d;
+    cal.appendChild(el);
+  });
+
+  const primerDia = new Date(y,m,1);
+  const inicioOffset = primerDia.getDay();
+  const diasEnMes = new Date(y,m+1,0).getDate();
+  const hoy = fmtFecha(new Date());
+
+  for(let i=0;i<inicioOffset;i++){
+    const vac = document.createElement('div');
+    vac.className='cal-dia vacia';
+    cal.appendChild(vac);
+  }
+  for(let d=1; d<=diasEnMes; d++){
+    const fechaStr = fmtFecha(new Date(y,m,d));
+    const count = visitas.filter(v=>v.fecha===fechaStr).length;
+    const el = document.createElement('div');
+    el.className='cal-dia'+(fechaStr===hoy?' hoy':'');
+    el.innerHTML = `<span class="num">${d}</span>${count>0?'<span class="punto"></span>':''}`;
+    el.addEventListener('click', ()=>{
+      fechaDia = new Date(y,m,d);
+      document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+      document.querySelector('.tab[data-tab="dia"]').classList.add('active');
+      document.getElementById('panel-dia').style.display='block';
+      document.getElementById('panel-mes').style.display='none';
+      document.getElementById('panel-clientes').style.display='none';
+      renderDia();
+    });
+    cal.appendChild(el);
+  }
+}
+document.getElementById('mesPrev').addEventListener('click', ()=>{ mesActual.setMonth(mesActual.getMonth()-1); renderMes(); });
+document.getElementById('mesNext').addEventListener('click', ()=>{ mesActual.setMonth(mesActual.getMonth()+1); renderMes(); });
+
+/* ---------- CLIENTES ---------- */
+function renderClientes(){
+  const cont = document.getElementById('listaClientes');
+  cont.innerHTML='';
+  if(clientes.length===0){
+    cont.innerHTML = `<div class="vacio">Aún no has dado de alta ningún cliente.</div>`;
+    return;
+  }
+  clientes.forEach(c=>{
+    const div = document.createElement('div');
+    div.className='cliente-card';
+    div.innerHTML = `
+      <div class="cliente-info">
+        <p class="nombre">${c.nombre}</p>
+        ${c.negocio?`<p class="negocio">${c.negocio}</p>`:''}
+        <p class="otros">${c.telefono||''}${c.direccion?' · '+c.direccion:''}</p>
+        <p class="otros">Wella: ${c.altaWella==='Si'?'Sí':'No'}${c.comentarios?' · '+c.comentarios:''}</p>
+      </div>
+      <div class="cliente-acciones">
+        ${c.telefono?`<a class="btn-wa" href="${linkWhatsApp(c.telefono,c.nombre)}" target="_blank" rel="noopener">WhatsApp</a>`:''}
+        <button class="btn-ghost editar" data-id="${c.id}">Editar</button>
+        <button class="btn-ghost borrar" data-id="${c.id}">Eliminar</button>
+      </div>
+    `;
+    div.querySelector('.editar').addEventListener('click', ()=> abrirModalEditar(c.id));
+    div.querySelector('.borrar').addEventListener('click', async ()=>{
+      if(!confirm(`¿Eliminar a ${c.nombre}? También se eliminarán sus visitas agendadas.`)) return;
+      clientes = clientes.filter(x=>x.id!==c.id);
+      visitas = visitas.filter(v=>v.clienteId!==c.id);
+      await guardarClientes();
+      await guardarVisitasFn();
+      renderClientes();
+      renderDia();
+    });
+    cont.appendChild(div);
+  });
+}
+
+document.getElementById('btnGuardarCliente').addEventListener('click', async ()=>{
+  const nombre = document.getElementById('cNombre').value.trim();
+  const negocio = document.getElementById('cNegocio').value.trim();
+  const telefono = document.getElementById('cTelefono').value.trim();
+  const direccion = document.getElementById('cDireccion').value.trim();
+  const altaWella = document.getElementById('cWella').value;
+  const comentarios = document.getElementById('cComentarios').value.trim();
+  if(!nombre){ alert('Escribe el nombre del cliente.'); return; }
+  clientes.push({ id: uid(), nombre, negocio, telefono, direccion, altaWella, comentarios });
+  await guardarClientes();
+  document.getElementById('cNombre').value='';
+  document.getElementById('cNegocio').value='';
+  document.getElementById('cTelefono').value='';
+  document.getElementById('cDireccion').value='';
+  document.getElementById('cWella').value='No';
+  document.getElementById('cComentarios').value='';
+  renderClientes();
+});
+
+/* ---------- EDITAR CLIENTE ---------- */
+function abrirModalEditar(id){
+  const c = clientes.find(x=>x.id===id);
+  if(!c) return;
+  clienteEnEdicion = id;
+  document.getElementById('eNombre').value = c.nombre||'';
+  document.getElementById('eNegocio').value = c.negocio||'';
+  document.getElementById('eTelefono').value = c.telefono||'';
+  document.getElementById('eDireccion').value = c.direccion||'';
+  document.getElementById('eWella').value = c.altaWella||'No';
+  document.getElementById('eComentarios').value = c.comentarios||'';
+  document.getElementById('modalEditarCliente').classList.add('abierto');
+}
+document.getElementById('cancelarEditar').addEventListener('click', ()=>{
+  document.getElementById('modalEditarCliente').classList.remove('abierto');
+  clienteEnEdicion = null;
+});
+document.getElementById('guardarEditar').addEventListener('click', async ()=>{
+  const c = clientes.find(x=>x.id===clienteEnEdicion);
+  if(!c) return;
+  const nombre = document.getElementById('eNombre').value.trim();
+  if(!nombre){ alert('El nombre no puede quedar vacío.'); return; }
+  c.nombre = nombre;
+  c.negocio = document.getElementById('eNegocio').value.trim();
+  c.telefono = document.getElementById('eTelefono').value.trim();
+  c.direccion = document.getElementById('eDireccion').value.trim();
+  c.altaWella = document.getElementById('eWella').value;
+  c.comentarios = document.getElementById('eComentarios').value.trim();
+  await guardarClientes();
+  document.getElementById('modalEditarCliente').classList.remove('abierto');
+  clienteEnEdicion = null;
+  renderClientes();
+  renderDia();
+});
+
+/* ---------- IMPORTAR / EXPORTAR EXCEL ---------- */
+document.getElementById('btnExportar').addEventListener('click', ()=>{
+  const filas = [];
+  clientes.forEach(c=>{
+    const visitasCliente = visitas.filter(v=>v.clienteId===c.id).sort((a,b)=> (a.fecha+a.hora).localeCompare(b.fecha+b.hora));
+    const base = {
+      ID: c.id,
+      Nombre: c.nombre||'',
+      Negocio: c.negocio||'',
+      Telefono: c.telefono||'',
+      Direccion: c.direccion||'',
+      AltaWella: c.altaWella==='Si' ? 'Si' : 'No',
+      Comentarios: c.comentarios||''
+    };
+    if(visitasCliente.length===0){
+      filas.push({...base, FechaVisita:'', HoraVisita:''});
+    }else{
+      visitasCliente.forEach(v=>{
+        filas.push({...base, FechaVisita: v.fecha, HoraVisita: v.hora});
+      });
+    }
+  });
+  const hoja = XLSX.utils.json_to_sheet(filas.length?filas:[{ID:'',Nombre:'',Negocio:'',Telefono:'',Direccion:'',AltaWella:'',Comentarios:'',FechaVisita:'',HoraVisita:''}]);
+  hoja['!cols'] = [{wch:14},{wch:24},{wch:22},{wch:16},{wch:30},{wch:12},{wch:30},{wch:14},{wch:12}];
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, hoja, 'Clientes');
+  const fechaArchivo = fmtFecha(new Date());
+  XLSX.writeFile(libro, `clientes_${fechaArchivo}.xlsx`);
+  marcarEstado('Exportado');
+});
+
+document.getElementById('btnImportar').addEventListener('click', ()=>{
+  document.getElementById('inputImportar').click();
+});
+document.getElementById('inputImportar').addEventListener('change', (e)=>{
+  const archivo = e.target.files[0];
+  if(!archivo) return;
+  const lector = new FileReader();
+  lector.onload = async (evt)=>{
+    try{
+      const datos = new Uint8Array(evt.target.result);
+      const libro = XLSX.read(datos, {type:'array'});
+      const hoja = libro.Sheets[libro.SheetNames[0]];
+      const filas = XLSX.utils.sheet_to_json(hoja);
+      let nuevos = 0, actualizados = 0, visitasCreadas = 0;
+      filas.forEach(fila=>{
+        const nombre = String(fila.Nombre||fila.nombre||'').trim();
+        if(!nombre) return;
+        const negocio = String(fila.Negocio||fila.negocio||'').trim();
+        const telefono = String(fila.Telefono||fila.telefono||fila.Celular||'').trim();
+        const direccion = String(fila.Direccion||fila.direccion||'').trim();
+        const altaWella = /^si$/i.test(String(fila.AltaWella||fila.Wella||'').trim()) ? 'Si' : 'No';
+        const comentarios = String(fila.Comentarios||fila.comentarios||'').trim();
+        const idFila = fila.ID||fila.id;
+        let existente = idFila ? clientes.find(c=>c.id===String(idFila)) : null;
+        if(!existente){
+          existente = clientes.find(c=> c.nombre.toLowerCase()===nombre.toLowerCase() && (c.telefono||'')===telefono);
+        }
+        if(existente){
+          existente.nombre = nombre;
+          existente.negocio = negocio;
+          existente.telefono = telefono;
+          existente.direccion = direccion;
+          existente.altaWella = altaWella;
+          existente.comentarios = comentarios;
+          actualizados++;
+        }else{
+          existente = { id: idFila?String(idFila):uid(), nombre, negocio, telefono, direccion, altaWella, comentarios };
+          clientes.push(existente);
+          nuevos++;
+        }
+        const fechaVisita = String(fila.FechaVisita||fila.fechaVisita||'').trim();
+        const horaVisita = String(fila.HoraVisita||fila.horaVisita||'').trim();
+        if(fechaVisita && horaVisita){
+          const yaExiste = visitas.find(v=>v.clienteId===existente.id && v.fecha===fechaVisita && v.hora===horaVisita);
+          if(!yaExiste){
+            visitas.push({ id: uid(), clienteId: existente.id, fecha: fechaVisita, hora: horaVisita, notas:'' });
+            visitasCreadas++;
+          }
+        }
+      });
+      await guardarClientes();
+      await guardarVisitasFn();
+      renderClientes();
+      renderDia();
+      alert(`Importación completa: ${nuevos} clientes nuevos, ${actualizados} actualizados, ${visitasCreadas} visitas agregadas.`);
+    }catch(err){
+      alert('No se pudo leer el archivo. Verifica que sea un Excel con columnas Nombre, Negocio, Telefono, Direccion.');
+    }
+    e.target.value = '';
+  };
+  lector.readAsArrayBuffer(archivo);
+});
+
+/* ---------- MODAL VISITA (agendar o editar) ---------- */
+function abrirModalVisita(idVisita){
+  visitaEnEdicion = idVisita || null;
+  const visitaExistente = idVisita ? visitas.find(v=>v.id===idVisita) : null;
+
+  const sel = document.getElementById('vCliente');
+  sel.innerHTML='';
+  if(clientes.length===0){
+    sel.innerHTML='<option value="">No hay clientes registrados</option>';
+  }else{
+    clientes.forEach(c=>{
+      const opt = document.createElement('option');
+      opt.value=c.id; opt.textContent = c.negocio? `${c.nombre} — ${c.negocio}` : c.nombre;
+      sel.appendChild(opt);
+    });
+  }
+
+  document.getElementById('tituloModalVisita').textContent = visitaExistente ? 'Editar visita' : 'Agendar visita';
+  document.getElementById('vCliente').value = visitaExistente ? visitaExistente.clienteId : (clientes[0] ? clientes[0].id : '');
+  document.getElementById('vFecha').value = visitaExistente ? visitaExistente.fecha : fmtFecha(fechaDia);
+  document.getElementById('vHora').value = visitaExistente ? visitaExistente.hora : '09:00';
+  document.getElementById('vNotas').value = visitaExistente ? (visitaExistente.notas||'') : '';
+  document.getElementById('modalVisita').classList.add('abierto');
+}
+document.getElementById('btnNuevaVisita').addEventListener('click', ()=>{
+  if(clientes.length===0){
+    alert('Primero da de alta al menos un cliente en la pestaña "Clientes".');
+    return;
+  }
+  abrirModalVisita();
+});
+document.getElementById('cancelarVisita').addEventListener('click', ()=>{
+  document.getElementById('modalVisita').classList.remove('abierto');
+  visitaEnEdicion = null;
+});
+document.getElementById('guardarVisita').addEventListener('click', async ()=>{
+  const clienteId = document.getElementById('vCliente').value;
+  const fecha = document.getElementById('vFecha').value;
+  const hora = document.getElementById('vHora').value;
+  const notas = document.getElementById('vNotas').value.trim();
+  if(!clienteId || !fecha || !hora){ alert('Completa cliente, fecha y hora.'); return; }
+
+  if(visitaEnEdicion){
+    const v = visitas.find(x=>x.id===visitaEnEdicion);
+    if(v){ v.clienteId=clienteId; v.fecha=fecha; v.hora=hora; v.notas=notas; }
+  }else{
+    visitas.push({ id: uid(), clienteId, fecha, hora, notas });
+  }
+  await guardarVisitasFn();
+  document.getElementById('modalVisita').classList.remove('abierto');
+  visitaEnEdicion = null;
+  fechaDia = parseFecha(fecha);
+  renderDia();
+});
+
+/* ---------- INICIO ---------- */
+(async function init(){
+  const hoy = new Date();
+  document.getElementById('fechaHoy').textContent =
+    `${DIAS_SEMANA[hoy.getDay()]}, ${hoy.getDate()} de ${MESES[hoy.getMonth()]}`;
+  const estadoEl = document.getElementById('estadoConexion');
+  if(usaAlmacenClaude) estadoEl.textContent = '';
+  else if(firebaseListo) estadoEl.textContent = 'Guardado en la nube (Firebase) activo';
+  else estadoEl.textContent = 'Guardando solo en este navegador — configura Firebase para usar la nube';
+  await cargarDatos();
+  renderDia();
+})();
+</script>
+</body>
+</html>
